@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactECharts from 'echarts-for-react'
 
-const EventTypeChart = ({ events = [] }) => {
+const EventTypeChart = ({ events = [], onTypeClick, selectedType }) => {
   const accidentCount = events.filter(e => e.type === '事故').length
   const congestionCount = events.filter(e => e.type === '拥堵').length
   const total = accidentCount + congestionCount
@@ -42,16 +42,37 @@ const EventTypeChart = ({ events = [] }) => {
           { 
             value: accidentCount, 
             name: '事故',
-            itemStyle: { color: '#ef4444' }
+            itemStyle: { 
+              color: '#ef4444',
+              shadowBlur: selectedType === '事故' ? 20 : 0,
+              shadowColor: 'rgba(239, 68, 68, 0.5)'
+            }
           },
           { 
             value: congestionCount, 
             name: '拥堵',
-            itemStyle: { color: '#f59e0b' }
+            itemStyle: { 
+              color: '#f59e0b',
+              shadowBlur: selectedType === '拥堵' ? 20 : 0,
+              shadowColor: 'rgba(245, 158, 11, 0.5)'
+            }
           }
         ]
       }
     ]
+  }
+
+  const onEvents = {
+    click: (params) => {
+      if (onTypeClick) {
+        const type = params.name
+        if (selectedType === type) {
+          onTypeClick(null)
+        } else {
+          onTypeClick(type)
+        }
+      }
+    }
   }
 
   if (total === 0) {
@@ -64,7 +85,11 @@ const EventTypeChart = ({ events = [] }) => {
 
   return (
     <div className="h-64">
-      <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
+      <ReactECharts 
+        option={option} 
+        style={{ height: '100%', width: '100%' }}
+        onEvents={onEvents}
+      />
     </div>
   )
 }

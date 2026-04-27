@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from .config import settings
 from .database import init_db
-from .routers import auth, events, ai_analysis
+from .routers import auth, events, ai_analysis, stats
 
 
 @asynccontextmanager
@@ -30,6 +30,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(events.router)
 app.include_router(ai_analysis.router)
+app.include_router(stats.router)
 
 
 @app.get("/")
