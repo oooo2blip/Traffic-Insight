@@ -1,13 +1,35 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import { useEventsStore } from '../stores/eventsStore'
+import { useFilterStore } from '../stores/filterStore'
+import { calculateEventStats } from '../utils/filterPipeline'
 import EventMap from '../components/EventMap'
 import EventTypeChart from '../components/charts/EventTypeChart'
 import EventTrendChart from '../components/charts/EventTrendChart'
 import HourlyChart from '../components/charts/HourlyChart'
+import MapModeSelector from '../components/MapModeSelector'
+import TimelineSlider from '../components/TimelineSlider'
+import VirtualList from '../components/VirtualList'
 import Layout from '../components/Layout'
 
 const DashboardPage = () => {
-  const { events, loading, fetchEvents, filters, setFilters } = useEventsStore()
+  const {
+    events,
+    loading,
+    fetchEvents,
+    filters: apiFilters,
+    setFilters: setApiFilters
+  } = useEventsStore()
+  
+  const {
+    filters,
+    filteredEvents,
+    activeFilterCount,
+    setFilter,
+    clearFilter,
+    clearAllFilters,
+    applyFilterPipeline
+  } = useFilterStore()
+  
   const [selectedEvent, setSelectedEvent] = useState(null)
   const [showFilters, setShowFilters] = useState(false)
   const [localFilters, setLocalFilters] = useState({
@@ -17,39 +39,21 @@ const DashboardPage = () => {
     type: '',
     severity: ''
   })
-
-  const [selectedType, setSelectedType] = useState(null)
-  const [selectedDate, setSelectedDate] = useState(null)
-  const [selectedHour, setSelectedHour] = useState(null)
-
+  
   useEffect(() => {
     fetchEvents()
   }, [fetchEvents])
-
-  const filteredEvents = useMemo(() => {
-    let result = [...events]
-
-    if (selectedType) {
-      result = result.filter(e => e.type === selectedType)
-    }
-    if (selectedDate) {
-      result = result.filter(e => {
-        const date = new Date(e.time).toLocaleDateString('zh-CN')
-        return date === selectedDate
-      })
-    }
-    if (selectedHour !== null) {
-      result = result.filter(e => {
-        const hour = new Date(e.time).getHours()
-        return hour === selectedHour
-      })
-    }
-
-    return result
-  }, [events, selectedType, selectedDate, selectedHour])
-
-  const hasChartFilters = selectedType || selectedDate || selectedHour !== null
-
+  
+  useEffect(() => {
+    applyFilterPipeline(events)
+  }, [events, filters, applyFilterPipeline])
+  
+  const hasFilters = activeFilterCount > 0
+  
+  const stats = useMemo(() => {
+    return calculateEventStats(filteredEvents)
+  }, [filteredEvents])
+  
   const handleFilterChange = (e) => {
     const { name, value } = e.target
     setLocalFilters(prev => ({
@@ -57,7 +61,7 @@ const DashboardPage = () => {
       [name]: value
     }))
   }
-
+  
   const handleApplyFilters = () => {
     const params = {}
     if (localFilters.city) params.city = localFilters.city
@@ -66,11 +70,11 @@ const DashboardPage = () => {
     if (localFilters.type) params.type = localFilters.type
     if (localFilters.severity) params.severity = localFilters.severity
     
-    setFilters(params)
+    setApiFilters(params)
     fetchEvents(params)
     setShowFilters(false)
   }
-
+  
   const handleClearFilters = () => {
     setLocalFilters({
       city: '',
@@ -79,40 +83,50 @@ const DashboardPage = () => {
       type: '',
       severity: ''
     })
-    setFilters({})
+    setApiFilters({})
+    clearAllFilters()
     fetchEvents()
     setShowFilters(false)
   }
-
-  const handleClearChartFilters = () => {
-    setSelectedType(null)
-    setSelectedDate(null)
-    setSelectedHour(null)
-  }
-
-  const handleTypeClick = (type) => {
-    setSelectedType(type)
-  }
-
-  const handleDateClick = (date) => {
-    setSelectedDate(date)
-  }
-
-  const handleHourClick = (hour) => {
-    setSelectedHour(hour)
-  }
-
-  const stats = {
-    total: filteredEvents.length,
-    accidents: filteredEvents.filter(e => e.type === '事故').length,
-    congestions: filteredEvents.filter(e => e.type === '拥堵').length,
-    highSeverity: filteredEvents.filter(e => e.severity === '高').length
-  }
-
+  
+  const handleClearChartFilters = useCallback(() => {
+    clearAllFilters()
+  }, [clearAllFilters])
+  
+  const handleTypeClick = useCallback((type) => {
+    if (type === null || type === undefined) {
+      clearFilter('type')
+    } else if (filters.type === type) {
+      clearFilter('type')
+    } else {
+      setFilter('type', type)
+    }
+  }, [filters.type, setFilter, clearFilter])
+  
+  const handleDateClick = useCallback((date) => {
+    if (date === null || date === undefined) {
+      clearFilter('date')
+    } else if (filters.date === date) {
+      clearFilter('date')
+    } else {
+      setFilter('date', date)
+    }
+  }, [filters.date, setFilter, clearFilter])
+  
+  const handleHourClick = useCallback((hour) => {
+    if (hour === null || hour === undefined) {
+      clearFilter('hour')
+    } else if (filters.hour === hour) {
+      clearFilter('hour')
+    } else {
+      setFilter('hour', hour)
+    }
+  }, [filters.hour, setFilter, clearFilter])
+  
   const formatDateTime = (dateStr) => {
     return new Date(dateStr).toLocaleString('zh-CN')
   }
-
+  
   const getSeverityColor = (severity) => {
     switch (severity) {
       case '高':
@@ -125,11 +139,37 @@ const DashboardPage = () => {
         return 'bg-gray-100 text-gray-800'
     }
   }
-
+  
   const getTypeColor = (type) => {
     return type === '事故' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
   }
-
+  
+  const renderEventItem = (event) => (
+    <div
+      className="p-3 hover:bg-gray-50 cursor-pointer transition-colors border-b border-gray-100"
+      onClick={() => setSelectedEvent(event)}
+    >
+      <div className="flex items-start justify-between">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center space-x-2">
+            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getTypeColor(event.type)}`}>
+              {event.type}
+            </span>
+            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getSeverityColor(event.severity)}`}>
+              {event.severity}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-gray-900 truncate">
+            {event.location_name || `${event.location_lat.toFixed(4)}, ${event.location_lng.toFixed(4)}`}
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            {formatDateTime(event.time)}
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+  
   return (
     <Layout>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -140,7 +180,7 @@ const DashboardPage = () => {
               <p className="mt-1 text-sm text-gray-500">城市交通事件实时监控与分析</p>
             </div>
             <div className="flex items-center space-x-3">
-              {hasChartFilters && (
+              {hasFilters && (
                 <button
                   onClick={handleClearChartFilters}
                   className="inline-flex items-center px-3 py-2 border border-amber-300 text-sm font-medium rounded-md text-amber-700 bg-amber-50 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
@@ -148,7 +188,7 @@ const DashboardPage = () => {
                   <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
-                  清除图表筛选
+                  清除筛选
                 </button>
               )}
               <button
@@ -163,23 +203,56 @@ const DashboardPage = () => {
             </div>
           </div>
 
-          {hasChartFilters && (
+          {hasFilters && (
             <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
               <div className="flex items-center flex-wrap gap-2">
-                <span className="text-sm font-medium text-amber-800">当前图表筛选：</span>
-                {selectedType && (
-                  <span className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800">
-                    类型: {selectedType}
+                <span className="text-sm font-medium text-amber-800">当前筛选：</span>
+                {filters.type && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800 cursor-pointer hover:bg-red-200"
+                    onClick={() => clearFilter('type')}
+                  >
+                    类型: {filters.type} ×
                   </span>
                 )}
-                {selectedDate && (
-                  <span className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800">
-                    日期: {selectedDate}
+                {filters.severity && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 cursor-pointer hover:bg-amber-200"
+                    onClick={() => clearFilter('severity')}
+                  >
+                    严重程度: {filters.severity} ×
                   </span>
                 )}
-                {selectedHour !== null && (
-                  <span className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
-                    小时: {selectedHour}:00
+                {filters.date && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-purple-100 text-purple-800 cursor-pointer hover:bg-purple-200"
+                    onClick={() => clearFilter('date')}
+                  >
+                    日期: {filters.date} ×
+                  </span>
+                )}
+                {filters.hour !== null && filters.hour !== undefined && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 cursor-pointer hover:bg-blue-200"
+                    onClick={() => clearFilter('hour')}
+                  >
+                    小时: {filters.hour}:00 ×
+                  </span>
+                )}
+                {filters.timePeriod && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800 cursor-pointer hover:bg-indigo-200"
+                    onClick={() => clearFilter('timePeriod')}
+                  >
+                    时段: {filters.timePeriod === 'morning_peak' ? '早高峰' : filters.timePeriod === 'evening_peak' ? '晚高峰' : '非高峰'} ×
+                  </span>
+                )}
+                {filters.city && (
+                  <span 
+                    className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-teal-100 text-teal-800 cursor-pointer hover:bg-teal-200"
+                    onClick={() => clearFilter('city')}
+                  >
+                    城市: {filters.city} ×
                   </span>
                 )}
               </div>
@@ -188,7 +261,7 @@ const DashboardPage = () => {
 
           {showFilters && (
             <div className="mt-4 p-4 bg-white rounded-lg shadow">
-              <h3 className="text-sm font-medium text-gray-900 mb-3">筛选条件</h3>
+              <h3 className="text-sm font-medium text-gray-900 mb-3">API 筛选条件（从服务器获取数据）</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">城市</label>
@@ -267,6 +340,10 @@ const DashboardPage = () => {
           )}
         </div>
 
+        <div className="mb-6">
+          <TimelineSlider events={events} />
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <div className="bg-white rounded-lg shadow p-5">
             <div className="flex items-center">
@@ -280,7 +357,7 @@ const DashboardPage = () => {
               <div className="ml-4">
                 <p className="text-sm font-medium text-gray-500">总事件数</p>
                 <p className="text-2xl font-bold text-gray-900">{loading ? '...' : stats.total}</p>
-                {hasChartFilters && (
+                {hasFilters && (
                   <p className="text-xs text-amber-600 mt-1">（已筛选）</p>
                 )}
               </div>
@@ -337,21 +414,25 @@ const DashboardPage = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-          <div className="lg:col-span-2 bg-white rounded-lg shadow overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
-              <h3 className="text-lg font-medium text-gray-900">地图视图</h3>
-              {hasChartFilters && (
-                <span className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
-                  显示 {filteredEvents.length} 个筛选后的事件
-                </span>
-              )}
+          <div className="lg:col-span-2 space-y-4">
+            <div className="bg-white rounded-lg shadow overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+                <h3 className="text-lg font-medium text-gray-900">地图视图</h3>
+                {hasFilters && (
+                  <span className="inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
+                    显示 {filteredEvents.length} 个筛选后的事件
+                  </span>
+                )}
+              </div>
+              <div className="p-4" style={{ height: '500px' }}>
+                <EventMap 
+                  events={filteredEvents} 
+                  onEventClick={setSelectedEvent}
+                />
+              </div>
             </div>
-            <div className="p-4" style={{ height: '500px' }}>
-              <EventMap 
-                events={filteredEvents} 
-                onEventClick={setSelectedEvent}
-              />
-            </div>
+            
+            <MapModeSelector />
           </div>
 
           <div className="space-y-6">
@@ -362,9 +443,9 @@ const DashboardPage = () => {
               </div>
               <div className="p-4">
                 <EventTypeChart 
-                  events={events} 
+                  events={filteredEvents} 
                   onTypeClick={handleTypeClick}
-                  selectedType={selectedType}
+                  selectedType={filters.type}
                 />
               </div>
             </div>
@@ -372,42 +453,23 @@ const DashboardPage = () => {
             <div className="bg-white rounded-lg shadow overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-200">
                 <h3 className="text-lg font-medium text-gray-900">最新事件</h3>
-                {hasChartFilters && (
+                {hasFilters && (
                   <p className="text-xs text-amber-600 mt-1">（已筛选）</p>
                 )}
               </div>
-              <div className="divide-y divide-gray-200 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-gray-200 max-h-80">
                 {loading ? (
                   <div className="p-4 text-center text-gray-500">加载中...</div>
                 ) : filteredEvents.length === 0 ? (
                   <div className="p-4 text-center text-gray-500">暂无事件数据</div>
                 ) : (
-                  filteredEvents.slice(0, 5).map((event) => (
-                    <div
-                      key={event.id}
-                      className="p-3 hover:bg-gray-50 cursor-pointer transition-colors"
-                      onClick={() => setSelectedEvent(event)}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center space-x-2">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getTypeColor(event.type)}`}>
-                              {event.type}
-                            </span>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getSeverityColor(event.severity)}`}>
-                              {event.severity}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm text-gray-900 truncate">
-                            {event.location_name || `${event.location_lat.toFixed(4)}, ${event.location_lng.toFixed(4)}`}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {formatDateTime(event.time)}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))
+                  <VirtualList
+                    items={filteredEvents.slice(0, 50)}
+                    itemHeight={72}
+                    containerHeight={320}
+                    renderItem={renderEventItem}
+                    keyExtractor={(item) => item.id}
+                  />
                 )}
               </div>
             </div>
@@ -422,9 +484,9 @@ const DashboardPage = () => {
             </div>
             <div className="p-4">
               <EventTrendChart 
-                events={events} 
+                events={filteredEvents} 
                 onDateClick={handleDateClick}
-                selectedDate={selectedDate}
+                selectedDate={filters.date}
               />
             </div>
           </div>
@@ -436,9 +498,9 @@ const DashboardPage = () => {
             </div>
             <div className="p-4">
               <HourlyChart 
-                events={events} 
+                events={filteredEvents} 
                 onHourClick={handleHourClick}
-                selectedHour={selectedHour}
+                selectedHour={filters.hour}
               />
             </div>
           </div>
