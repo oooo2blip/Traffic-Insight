@@ -3,6 +3,7 @@ import { useEventsStore } from '../stores/eventsStore'
 import EventMap from '../components/EventMap'
 import EventTypeChart from '../components/charts/EventTypeChart'
 import EventTrendChart from '../components/charts/EventTrendChart'
+import HourlyChart from '../components/charts/HourlyChart'
 import Layout from '../components/Layout'
 
 const DashboardPage = () => {

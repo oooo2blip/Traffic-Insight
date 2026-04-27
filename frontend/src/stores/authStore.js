@@ -67,14 +67,19 @@ export const useAuthStore = create(
       },
       
       checkAuth: async () => {
-        const token = localStorage.getItem('access_token')
-        if (!token) {
-          set({ isAuthenticated: false, user: null, token: null })
-          return
-        }
-        
         set({ loading: true })
         try {
+          const token = localStorage.getItem('access_token')
+          if (!token) {
+            set({ 
+              isAuthenticated: false, 
+              user: null, 
+              token: null,
+              loading: false 
+            })
+            return
+          }
+          
           const response = await authApi.getCurrentUser()
           set({
             user: response.data,
@@ -83,6 +88,7 @@ export const useAuthStore = create(
             loading: false
           })
         } catch (error) {
+          console.error('Check auth error:', error)
           localStorage.removeItem('access_token')
           set({
             user: null,
