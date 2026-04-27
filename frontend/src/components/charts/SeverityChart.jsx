@@ -2,7 +2,7 @@ import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import { useMemo } from 'react'
 
-const SeverityChart = ({ events = [] }) => {
+const SeverityChart = ({ events = [], onSeverityClick, selectedSeverity }) => {
   const { counts } = useMemo(() => {
     const severityMap = { '低': 0, '中': 0, '高': 0 }
     
@@ -36,17 +36,29 @@ const SeverityChart = ({ events = [] }) => {
           { 
             value: counts['低'], 
             name: '低',
-            itemStyle: { color: '#10b981' }
+            itemStyle: { 
+              color: '#10b981',
+              shadowBlur: selectedSeverity === '低' ? 20 : 0,
+              shadowColor: 'rgba(16, 185, 129, 0.5)'
+            }
           },
           { 
             value: counts['中'], 
             name: '中',
-            itemStyle: { color: '#f59e0b' }
+            itemStyle: { 
+              color: '#f59e0b',
+              shadowBlur: selectedSeverity === '中' ? 20 : 0,
+              shadowColor: 'rgba(245, 158, 11, 0.5)'
+            }
           },
           { 
             value: counts['高'], 
             name: '高',
-            itemStyle: { color: '#ef4444' }
+            itemStyle: { 
+              color: '#ef4444',
+              shadowBlur: selectedSeverity === '高' ? 20 : 0,
+              shadowColor: 'rgba(239, 68, 68, 0.5)'
+            }
           }
         ],
         emphasis: {
@@ -64,6 +76,19 @@ const SeverityChart = ({ events = [] }) => {
     ]
   }
 
+  const onEvents = {
+    click: (params) => {
+      if (onSeverityClick) {
+        const severity = params.name
+        if (selectedSeverity === severity) {
+          onSeverityClick(null)
+        } else {
+          onSeverityClick(severity)
+        }
+      }
+    }
+  }
+
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   
   if (total === 0) {
@@ -76,7 +101,11 @@ const SeverityChart = ({ events = [] }) => {
 
   return (
     <div className="h-64">
-      <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
+      <ReactECharts 
+        option={option} 
+        style={{ height: '100%', width: '100%' }}
+        onEvents={onEvents}
+      />
     </div>
   )
 }

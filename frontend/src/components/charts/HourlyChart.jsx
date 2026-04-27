@@ -2,7 +2,7 @@ import React from 'react'
 import ReactECharts from 'echarts-for-react'
 import { useMemo } from 'react'
 
-const HourlyChart = ({ events = [] }) => {
+const HourlyChart = ({ events = [], onHourClick, selectedHour }) => {
   const { hours, data } = useMemo(() => {
     const hourCounts = Array(24).fill(0)
     
@@ -49,23 +49,42 @@ const HourlyChart = ({ events = [] }) => {
       {
         name: '事件数',
         type: 'bar',
-        data: data,
+        data: data.map((value, index) => ({
+          value,
+          itemStyle: {
+            color: selectedHour === index ? '#ef4444' : {
+              type: 'linear',
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: '#3b82f6' },
+                { offset: 1, color: '#60a5fa' }
+              ]
+            },
+            shadowBlur: selectedHour === index ? 15 : 0,
+            shadowColor: selectedHour === index ? 'rgba(239, 68, 68, 0.5)' : 'transparent'
+          }
+        })),
         itemStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: '#3b82f6' },
-              { offset: 1, color: '#60a5fa' }
-            ]
-          },
           borderRadius: [4, 4, 0, 0]
         }
       }
     ]
+  }
+
+  const onEvents = {
+    click: (params) => {
+      if (onHourClick) {
+        const hour = params.dataIndex
+        if (selectedHour === hour) {
+          onHourClick(null)
+        } else {
+          onHourClick(hour)
+        }
+      }
+    }
   }
 
   const total = data.reduce((a, b) => a + b, 0)
@@ -80,7 +99,11 @@ const HourlyChart = ({ events = [] }) => {
 
   return (
     <div className="h-64">
-      <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
+      <ReactECharts 
+        option={option} 
+        style={{ height: '100%', width: '100%' }}
+        onEvents={onEvents}
+      />
     </div>
   )
 }
